@@ -7,7 +7,7 @@
 #include<unordered_map>
 #include<sys/epoll.h>
 #include<fcntl.h>
-
+#include<cerrno>
 int main()
 {   
     //提前声明容器，贯穿全局
@@ -46,7 +46,7 @@ int main()
     //3.开始监听
     if(listen(server_fd,SOMAXCONN)==-1)
     {
-        std::cerr<<"当前服务上限已满"<<std::endl;
+        std::cerr<<"当前端口已被占用"<<std::endl;
         return -1;
         
     }
@@ -77,10 +77,10 @@ int main()
             int client_fd = accept(server_fd,(struct sockaddr*)&client_addr,&client_len);
             if(client_fd>0)
             {   
-                printf("有数据:%d",server_fd);
+                printf("有新用户连接:%d\n",client_fd);
                 //三步，设置成非阻塞，不继承listen_fd的属性；
-
-                fcntl(server_fd,F_SETFL,flags | O_NONBLOCK);
+                int cflags = fcntl(client_fd,F_GETFL);
+                fcntl(client_fd,F_SETFL,cflags | O_NONBLOCK);
                 //存入map1
                 map1.emplace(client_fd,client_fd);
                 //注册到epoll
@@ -88,38 +88,53 @@ int main()
                 cev.events = EPOLLIN;
                 cev.data.fd = client_fd;
                 epoll_ctl(epoll_fd,EPOLL_CTL_ADD,client_fd,&cev);
+               
             }
-            close(client_fd);
+            
           }
-            else    //其他的客户端有动静
+            else    //其他的已连接客户端有动静
             {
-               printf("其他客户端有新连接");
+               printf("已连接的老客户端有新数据\n");
                //1.查map1,发现是已知的客户端
                int fd = evs[i].data.fd;
                int bytes = recv(fd,buffer,sizeof(buffer),0);
 
-               if(n>0){
+               if(bytes>0){
                 //2.打印收到的字节数和内容
-                std::cout<<"收到"<<n<<"个字节";
-                std::cout.write(buffer,bytes);      //输出n长度的内容
+                std::cout<<"收到"<<bytes<<"个字节";
+                std::cout.write(buffer,bytes);      //输出bytes长度的内容
                 std::cout<<std::endl;
                }
-               else if(n==0)
-               {}
-               //3.对端关闭：EPOLL_CTL_DEL -- close -- map1.erase
-               else{
-
-               };
-               
+               //3.对端关闭，recv返回的值为0
+               else if(bytes==0)
+               {
+                epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, NULL);   // ① 先摘牌
+                close(fd);                                       // ② 再关门
+                map1.erase(fd);                                  // ③ 最后抹记录
+                printf("fd %d 已断开\n", fd);
+               }
                //4.出错重试，ENNTR重试，ENGAIN是暂时没有数据
+                else{
+                  if(errno == EINTR) continue;      //信号打断，重试
 
+                  else if(errno == EAGAIN || errno == EWOULDBLOCK) continue;    //没有数据，正常
+
+                  else  //这下真坏了,delete-close-erase;
+                  {
+                    epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, NULL);
+                    close(fd);
+                    map1.erase(fd);
+                  }
+                  
+                };
+               
                
             }
             
         }
         
     }
-        memset(buffer,0,sizeof(buffer));    //清空缓冲区
+        
     //6.关闭socket(四次挥手)
     
     close(server_fd);

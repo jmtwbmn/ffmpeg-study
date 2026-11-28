@@ -30,9 +30,13 @@ build/
 sdl_image
 sdl_black_window
 ffmpeg_decode
+flv_dump
 
-# 网络编程练习的编译产物
-code/net_study/v*
+# 网络编程练习：只保留源码和笔记，编译产物一律忽略
+code/net_study/*
+!code/net_study/*.cpp
+!code/net_study/*.h
+!code/net_study/*.md
 
 # CMake 源码内构建产物
 CMakeCache.txt

@@ -12,6 +12,7 @@
 #include <iostream>
 #include <set>          // 验收②：收集 thread::id
 #include <chrono>       // 附加实验：计时
+#include<atomic>
 
 class ThreadPool {
 public:
@@ -40,21 +41,28 @@ private:
 // ------------------------------------------------------------
 ThreadPool::ThreadPool(size_t n) {
     // TODO: for (size_t i = 0; i < n; ++i) workers.emplace_back([this] { ... });
-    for(size_t i=0;i<n;i++)
+    for(int i=0;i<n;i++)
     {
         workers.emplace_back([this]{
-            std::unique_lock<std::mutex> lock(mtx);
+        while(true)
+        {
+            std::function<void()> task;
             {
-            cond.wait(lock,[&]{return !tasks.empty() && stop});
-            if(task.empty() && !stop)
-            break;
-            workers[i] = tasks.front();
+            std::unique_lock<std::mutex> lock(mtx);
+            cond.wait(lock,[&]{return !tasks.empty() || stop;});
+            if(tasks.empty() && stop)
+            return;
+            task = std::move(tasks.front());
             tasks.pop();
             }
-            //回到开头
+            task();
+        }
+           
         });
+     }
+
     }
-}
+
 
 // ------------------------------------------------------------
 // 析构：优雅退出
@@ -65,19 +73,15 @@ ThreadPool::ThreadPool(size_t n) {
 // ------------------------------------------------------------
 ThreadPool::~ThreadPool() {
     // TODO
-    while(tasks.empty() | !stop)
-    {   
-        int i=0;
-        std::lock_guard<std::mutex> lock(mtx);
-        {
+        {   
+            std::lock_guard<std::mutex> lock(mtx);
             stop = true;
-            cond.notify_all();
-            worker[i].join();
         }
-        i++;
-    }
-
-
+        cond.notify_all();
+        for(auto& i : workers)
+        {
+           i.join();
+        }
 }
 
 // ------------------------------------------------------------
@@ -88,13 +92,38 @@ ThreadPool::~ThreadPool() {
 // ------------------------------------------------------------
 void ThreadPool::submit(std::function<void()> task) {
     // TODO: 加锁 → push → 解锁 → notify_one（零参数！）
-    std::lock_guard<std::mutex> lock(mtx);
     {
-        tasks.push(task);
+    std::unique_lock<std::mutex> lock(mtx);
+    tasks.push(std::move(task));
     }
+
     cond.notify_one();
 
 }
+
+//计时函数
+long long run(size_t n )
+{
+    auto t0 = std::chrono::steady_clock::now();
+    {
+        ThreadPool pool(n);
+        for(size_t i=0;i<1000;i++)
+        {
+            pool.submit([]{
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+
+            });
+        }
+    }
+        auto t1 = std::chrono::steady_clock::now();
+        return std::chrono::duration_cast<std::chrono::milliseconds>(t1-t0).count();
+}
+
+
+
+
+
+
 
 int main() {
     // ---------------- 验收 ① + ② ----------------
@@ -105,20 +134,32 @@ int main() {
     //
     // 提示：计数用 std::atomic<int> 最省事，想练锁就再套一层 mutex（但别死锁）
 
-    size_t n = 4;
-    ThreadPool thread1();
-    thread1.submit(1000);
+   
+   std::atomic<int> cnt{0};
+   std::mutex m;
+   std::set<std::thread::id> ids;
+   {    
+     ThreadPool pool(4);
+    for(int i =0;i<1000;i++)
+    {   
+        pool.submit([&]{
+        cnt++;
+        std::lock_guard<std::mutex> lock(m);
+        ids.insert(std::this_thread::get_id());
+        });
+    }
 
-    ThreadPoll thread2();
-    ThreadPoll thread3();
-    ThreadPoll thread4();
-    
+   }
+
+
+   std::cout<<"count = "<<cnt<<"threads = "<<ids.size()<<std::endl;
+
 
 
     // ---------------- 附加实验 ----------------
     // n=1 和 n=4 各跑一遍：1000 个 sleep_for(1ms) 的任务
     // 用 std::chrono::steady_clock 卡时间，期望 ≈1s vs ≈250ms
     // 思考：为什么不是严格 1000ms / 250ms？（调度、唤醒开销）
-
+   
     return 0;
 }
