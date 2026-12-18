@@ -31,12 +31,20 @@ sdl_image
 sdl_black_window
 ffmpeg_decode
 flv_dump
+flv_dump_ref
+flv_dump_full
 
 # 网络编程练习：只保留源码和笔记，编译产物一律忽略
 code/net_study/*
 !code/net_study/*.cpp
 !code/net_study/*.h
 !code/net_study/*.md
+
+# AI 代写的参考实现，不入库。
+# 必须写在白名单后面：.gitignore 的优先级高于 .git/info/exclude，
+# 白名单里的 !*.cpp 会把上面 exclude 的排除重新放行，所以这里再挡一次。
+code/net_study/tcp_server_v7.cpp
+code/net_study/rtmp_chunk_ref.cpp
 
 # CMake 源码内构建产物
 CMakeCache.txt
