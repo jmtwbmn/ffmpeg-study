@@ -51,8 +51,9 @@ CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
 Makefile
-PlayerProject
-push_stream
+# 只忽略可执行文件本身，不要写成裸的 PlayerProject（那会把整个目录都匹配掉）
+code/PlayerProject/PlayerProject
+code/PlayerProject/push_stream
 
 # 仓库备份
 .git.broken/
