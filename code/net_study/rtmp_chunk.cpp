@@ -75,7 +75,7 @@ int main(int argc, char const *argv[])
             //csid =0读1字节，csid=1读2字节，值+64
             unsigned char ext[2] = {0,0} ;
             if(!readN(f,ext,csid +1 ))break;
-            csid = (ext[0] | (ext[1] << 8))+64;
+            csid = (ext[0] | (ext[1] << 8))+64;         //两位,0的时候ext[1]就是空的，1的时候加上，再加上64实现拓展
         }
 
         /*std::printf("fmt=%d csid=%d\n",fmt,csid);   //用于后续调试 */
