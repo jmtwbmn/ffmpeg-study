@@ -23,9 +23,9 @@ cmake --build build
 
 ### 2. epoll TCP 服务器（`code/net_study`）
 
-从阻塞单连接逐步迭代到 epoll ET 多客户端转发服务器（`tcp_server_v0.cpp` → `tcp_server_v6.cpp`，v6 为当前最终版）：非阻塞 socket、ET 双循环读到 EAGAIN、发送队列与 EPOLLOUT 水位线、多客户端广播与背压清理。演进过程见 `code/net_study/学习笔记.md`。
+从阻塞单连接逐步迭代到 epoll ET 多客户端转发服务器（`history/tcp_server_v0.cpp` → `tcp_server_v6.cpp`，v6 为当前最终版，v0~v5 为迭代轨迹）：非阻塞 socket、ET 双循环读到 EAGAIN、发送队列与 EPOLLOUT 水位线、多客户端广播与背压清理。演进过程见 `code/net_study/学习笔记.md`。
 
-同目录还有：`thread_pool.cpp` 线程池、`rtmp_chunk.cpp` RTMP Chunk 拆包器（fmt 0~3、扩展 csid、扩展时间戳、分块拼包、Set Chunk Size）、零拷贝/Nagle/并发计数器/共享队列等小实验，并发笔记见 `code/net_study/并发编程笔记.md`。
+同目录还有：`thread_pool.cpp` 线程池、`rtmp_chunk.cpp` RTMP Chunk 拆包器（fmt 0~3、扩展 csid、扩展时间戳、分块拼包、Set Chunk Size）、零拷贝/Nagle/并发计数器/共享队列等小实验（`experiments/`），并发笔记见 `code/net_study/并发编程笔记.md`。
 
 ## 目录说明
 
