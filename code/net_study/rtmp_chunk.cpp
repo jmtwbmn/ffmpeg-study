@@ -106,6 +106,12 @@ int main(int argc, char const *argv[])
         ChunkStream& st = streams[csid];    //引用
         bool isNew = st.payload.empty();    //空 = 新消息，非空 = 续块
 
+        //这里是一处严谨排查，一个旧的消息没处理完，就不要放新的进来，0,1,2都是带新头的，所以!=3
+        if(isNew == false && fmt!=3)
+        {
+            std::cerr<<"旧消息没处理完，新消息暂时无法进入"<<std::endl;
+            return 1;
+        }
         //3.按fmt读message header
         if(fmt == 0)
         {
@@ -207,7 +213,15 @@ int main(int argc, char const *argv[])
                         st.messageLength, st.timestamp);
                 
             //setchunksize立刻生效
-            if(st.messageTypeId == 1 && st.payload.size() >=4){
+            if(st.messageTypeId == 1){
+                
+                //规范的payload值是4字节，小于就不成立
+                if(st.payload.size()<4)
+                {
+                    std::cerr<<"缓冲区值小于4报错"<<std::endl;
+                    return 1;
+                }
+                
                 //chunksize校验，一是最高位不能为1,其次不能为0
                 uint32_t v = be32(reinterpret_cast<const unsigned char*>(st.payload.data()));
                 if((v==0)||(v& 0X80000000u)!=0)
