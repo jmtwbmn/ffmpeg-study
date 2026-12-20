@@ -8,6 +8,12 @@
 
 本地文件与 RTMP 直播流播放：解复用、音视频解码、音画同步、Seek、暂停/继续、进度条拖动。
 
+![播放器运行演示](code/PlayerProject/docs/images/demo.gif)
+
+![播放器运行截图](code/PlayerProject/docs/images/screenshot.jpg)
+
+设计与排查记录见 `code/PlayerProject/docs/`（架构与线程分工、音画同步、问题排查、构建与运行）。
+
 - `Player` 负责 demux 线程与状态控制，`Decoder` 封装解码，`AudioPlayer` / `VideoRenderer` 负责 SDL 输出，模块间用自写 `ThreadSafeQueue` 通信
 - FFmpeg/SDL 资源用 `unique_ptr` + 自定义 deleter 做 RAII 管理（`FFmpegPtr.h`）
 - `push_stream` 是配套推流工具：读本地文件、转换时间基、按真实时间节奏推 RTMP 到 MediaMTX

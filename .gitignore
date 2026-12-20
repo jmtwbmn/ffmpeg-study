@@ -73,6 +73,8 @@ __test_write
 # 例外:文档截图要能进来
 !docs/images/*.png
 !docs/images/*.gif
+!code/PlayerProject/docs/images/*.gif
+!code/PlayerProject/docs/images/*.jpg
 
 # 本地归档：未完成重写版与草稿，不入库
 /local_archive/
