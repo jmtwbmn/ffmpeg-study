@@ -15,6 +15,8 @@ uint32_t messageLength = 0;
 uint8_t messageTypeId = 0;
 uint32_t messageStreamId = 0;
 
+bool hasPrev = false;   //状态标记，通道前序有没有消息
+
 std::vector<char> payload;
 };
 
@@ -61,11 +63,27 @@ int main(int argc, char const *argv[])
     uint32_t chunkSize = 128;
     std::unordered_map<int,ChunkStream> streams;
     int msgCount = 0;
+    bool truncated = false;
+
     while(true)
     {
         //1.basic header
         unsigned char b0 =0;
-        if(!readN(f,&b0,1)) break;  //没读到就是没了
+        //文件开始的位置开始判断payload,没读到就是没了，但是要判断截断还是EOF
+        if(!readN(f,&b0,1))
+        {
+            for(auto& it : streams)
+            { 
+                if(!(it.second.payload.empty()))
+                {   
+                    truncated = true;
+                    break;
+                }
+                
+            }
+            break;
+        }
+
 
         int fmt = b0 >>6;   //高两位
         int csid = b0 & 0x3F;       //低六位
@@ -74,7 +92,11 @@ int main(int argc, char const *argv[])
         {
             //csid =0读1字节，csid=1读2字节，值+64
             unsigned char ext[2] = {0,0} ;
-            if(!readN(f,ext,csid +1 ))break;
+            if(!readN(f,ext,csid +1 ))
+            {
+                truncated = true;
+                break;
+            }
             csid = (ext[0] | (ext[1] << 8))+64;         //两位,0的时候ext[1]就是空的，1的时候加上，再加上64实现拓展
         }
 
@@ -88,28 +110,60 @@ int main(int argc, char const *argv[])
         if(fmt == 0)
         {
             unsigned char h[11];
-            if(!readN(f,h,11)) break;
+            if(!readN(f,h,11)) 
+            {
+                truncated = true;
+                break;
+            }
             st.tsField = be24(h);
             st.messageLength = be24(h+3);
             st.messageTypeId = h[6];
             st.messageStreamId = le32(h+7);
+            st.hasPrev = true;
         }
         else if(fmt == 1)
-        {
+        {   
+            if(!st.hasPrev)
+            {
+                std::cerr<<"fmt=1的值不是继承的"<<std::endl;
+                return 1;
+            }
             unsigned char h[7];
-            if(!readN(f,h,7)) break;
+            if(!readN(f,h,7)) 
+            {
+                truncated = true;
+                break;
+            }
             st.tsField = be24(h);
             st.messageLength = be24(h+3);
             st.messageTypeId = h[6];
+            st.hasPrev = true;
         }
         else if(fmt==2)
-        {
+        {   
+            if(!st.hasPrev)
+            {
+                std::cerr<<"fmt=2的值不是继承的"<<std::endl;
+                return 1;
+            }
             unsigned char h[3];
-            if(!readN(f,h,3)) break;
+            if(!readN(f,h,3))
+            {
+                truncated = true;
+                break;
+            }
             st.tsField = be24(h);
+            st.hasPrev = true;
         }
 
         //fmt=3，0字节，沿用上一条
+        else if(fmt==3){
+            if(!st.hasPrev)
+            {   
+                std::cerr<<"fmt为3的时候不是继承的,是报错的"<<std::endl;
+                return 1;
+            }
+        }   
 
         /*std::printf("fmt=%d,csid=%d,type=%d,len=%u,tsField=%u\n",
                 fmt,csid,st.messageTypeId,st.messageLength,s.tsField);
@@ -120,7 +174,11 @@ int main(int argc, char const *argv[])
         if(st.tsField == 0xFFFFFF)
         {
             unsigned char e[4];
-            if(!readN(f,e,4)) break;
+            if(!readN(f,e,4)) 
+            {
+                truncated = true;
+                break;
+            }
             tsValue = be32(e);
         }
 
@@ -133,7 +191,11 @@ int main(int argc, char const *argv[])
         size_t take = std::min<size_t>(need,chunkSize);
 
         std::vector<char> tmp(take);
-        if(!readN(f,reinterpret_cast<unsigned char*>(tmp.data()),take)) break;
+        if(!readN(f,reinterpret_cast<unsigned char*>(tmp.data()),take))
+        {
+            truncated = true;
+            break;
+        }
         st.payload.insert(st.payload.end(),tmp.begin(),tmp.end());
         
         //7.拼满则输出
@@ -146,19 +208,27 @@ int main(int argc, char const *argv[])
                 
             //setchunksize立刻生效
             if(st.messageTypeId == 1 && st.payload.size() >=4){
-                chunkSize = be32(reinterpret_cast<const unsigned char*>(st.payload.data()));
+                //chunksize校验，一是最高位不能为1,其次不能为0
+                uint32_t v = be32(reinterpret_cast<const unsigned char*>(st.payload.data()));
+                if((v==0)||(v& 0X80000000u)!=0)
+                {
+                   std::cerr<<"非法chunksize:"<<v<<std::endl;
+                   return 1;
+                }
+                else
+                    chunkSize = v;
+                
             }
             st.payload.clear();
         }
 
 
     }
+    if(truncated == true)
+    {
+        std::cerr<<"文件截断,已解析"<<msgCount<<"条消息"<<std::endl;
+    }
 
 
-
-
-
-
-
-return 0;
+return (truncated==true)?1:0;
 }

@@ -43,6 +43,8 @@ code/net_study/*
 !code/net_study/history/*.cpp
 !code/net_study/experiments/
 !code/net_study/experiments/*.cpp
+!code/net_study/tests/
+!code/net_study/tests/*.py
 
 # AI 代写的参考实现，不入库。
 # 必须写在白名单后面：.gitignore 的优先级高于 .git/info/exclude，
