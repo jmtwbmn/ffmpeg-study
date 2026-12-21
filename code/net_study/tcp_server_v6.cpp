@@ -220,7 +220,7 @@ void send_to_all(int from_fd,const char* data,int lenth)
 }
 
 
-int main()
+int main(int argc,char* argv[])
 {   
     // 只有 1 个 worker！
     // 文本聊天用 10 个没问题，但 FLV 是一条有序字节流：
@@ -228,6 +228,8 @@ int main()
     // 字节顺序一乱，ffplay 立刻花屏。
     // 一个 worker = 严格 FIFO，顺序天然正确。
     ThreadPool pool(1);
+
+    int port = (argc>1)?atoi(argv[1]):9000;
 
     //定义一个计数器，表示ET的特点
     static long wait_count = 0;
@@ -247,8 +249,9 @@ int main()
     sockaddr_in server_addr{};
     server_addr.sin_family = AF_INET;
     server_addr.sin_addr.s_addr = INADDR_ANY;   //监听所有网卡
+
     // 9000：8888 是 MediaMTX 的 HLS 端口，别撞车
-    server_addr.sin_port = htons(9000);         //htons把主机字节序转为网络字节序
+    server_addr.sin_port = htons(port);         //htons把主机字节序转为网络字节序
 
     if(bind(server_fd,(struct sockaddr*)&server_addr,sizeof(server_addr))==-1)
     {
@@ -314,13 +317,15 @@ int main()
                 int cflags = fcntl(client_fd,F_GETFL);
                 fcntl(client_fd,F_SETFL,cflags | O_NONBLOCK);
                 //存入map1
-                
+                {
+                std::lock_guard<std::mutex> lock(mtx);
                 map1.emplace(client_fd,Conn{client_fd,{}});
                 //注册到epoll
                 struct epoll_event cev;
                 cev.events = EPOLLIN | EPOLLET; //同理在客户端标记边缘触发ET
                 cev.data.fd = client_fd;
                 epoll_ctl(epoll_fd,EPOLL_CTL_ADD,client_fd,&cev);
+                }
                 continue;
             }
             if(errno == EINTR) continue;    //信号打断，重试
@@ -334,12 +339,12 @@ int main()
           else    //其他的已连接客户端有动静
             {   
                 int fd = evs[i].data.fd;
-        
+                
                 std::lock_guard<std::mutex> lock(mtx);
                 auto it = map1.find(fd);
                 if(it == map1.end()) continue;  //不认识的fd，跳过
                 Conn& conn = it->second;
-
+                
                 //1.处理可写，把积压的发了
                 if(evs[i].events & EPOLLOUT)
                 {
